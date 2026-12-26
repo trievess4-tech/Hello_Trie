@@ -1,0 +1,1724 @@
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hello Trie - Pencatat Keuangan Pribadi</title>
+    
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- Chart.js via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        .dark ::-webkit-scrollbar-thumb { background: #475569; }
+        
+        .fade-in { animation: fadeIn 0.25s ease-out forwards; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.78);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+        }
+        .dark .glass {
+            background: rgba(30, 41, 59, 0.78);
+        }
+        
+        .otp-input {
+            width: 2.75rem;
+            height: 3.25rem;
+            text-align: center;
+            font-size: 1.25rem;
+            font-weight: 700;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-900 dark:text-slate-100 transition-colors duration-200 min-h-screen">
+
+    <!-- ================= 1. HALAMAN AUTENTIKASI (LOGIN / REGISTER / FORGOT / 2FA) ================= -->
+    <div id="authScreen" class="min-h-screen flex items-center justify-center p-4 relative overflow-hidden bg-gradient-to-br from-indigo-50 via-white to-cyan-50 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950">
+        <!-- Dekorasi Background Blur -->
+        <div class="absolute -top-32 -left-32 w-96 h-96 bg-brand-500/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-32 -right-32 w-96 h-96 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>
+
+        <!-- Tombol Toggle Tema di Sudut -->
+        <button onclick="toggleDarkMode()" class="fixed top-4 right-4 z-20 w-10 h-10 rounded-xl glass border border-white/40 dark:border-slate-700/60 shadow-sm flex items-center justify-center text-slate-600 dark:text-slate-300 hover:scale-105 transition-transform" title="Ganti Tema">
+            <i id="themeIconAuth" class="fa-solid fa-moon"></i>
+        </button>
+
+        <div class="w-full max-w-md relative z-10 fade-in">
+            <!-- Header Brand -->
+            <div class="text-center mb-6">
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-brand-600 text-white flex items-center justify-center shadow-xl shadow-brand-500/30 mb-3">
+                    <i class="fa-solid fa-shield-halved text-2xl"></i>
+                </div>
+                <h1 class="font-extrabold text-3xl tracking-tight">Hello <span class="text-brand-600 dark:text-brand-400">Trie</span></h1>
+                <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Pencatat Keuangan Pribadi Terenkripsi</p>
+            </div>
+
+            <!-- Card Glassmorphism -->
+            <div class="glass border border-white/60 dark:border-slate-700/70 rounded-3xl shadow-2xl p-6 sm:p-8">
+                
+                <!-- Tabs Login / Register -->
+                <div id="authTabs" class="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/70 dark:bg-slate-800/80 rounded-xl mb-6">
+                    <button type="button" onclick="switchAuthView('login')" id="tabBtnLogin" class="py-2 rounded-lg text-sm font-semibold transition-all bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-sm">
+                        Masuk
+                    </button>
+                    <button type="button" onclick="switchAuthView('register')" id="tabBtnRegister" class="py-2 rounded-lg text-sm font-semibold transition-all text-slate-500 dark:text-slate-400">
+                        Daftar Akun
+                    </button>
+                </div>
+
+                <!-- Banner Rate Limiting / Lockout -->
+                <div id="lockoutBanner" class="hidden mb-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-medium flex items-center gap-2.5">
+                    <i class="fa-solid fa-lock text-base shrink-0"></i>
+                    <div>
+                        <p class="font-semibold">Akun terkunci sementara!</p>
+                        <p>Terlalu banyak percobaan gagal. Coba lagi dalam <strong id="lockoutTimer">30</strong> detik.</p>
+                    </div>
+                </div>
+
+                <!-- VIEW A: FORM LOGIN -->
+                <form id="viewLogin" onsubmit="handleLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Username atau Email</label>
+                        <div class="relative">
+                            <i class="fa-regular fa-user absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                            <input type="text" id="loginUsername" required placeholder="admin" class="w-full pl-10 pr-4 py-2.5 bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Password</label>
+                        <div class="relative">
+                            <i class="fa-solid fa-key absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                            <input type="password" id="loginPassword" required placeholder="••••••••" class="w-full pl-10 pr-10 py-2.5 bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <button type="button" onclick="togglePasswordVisibility('loginPassword', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                                <i class="fa-regular fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between text-xs pt-1">
+                        <label class="flex items-center gap-2 cursor-pointer text-slate-600 dark:text-slate-300">
+                            <input type="checkbox" id="rememberMe" class="rounded border-slate-300 text-brand-600 focus:ring-brand-500">
+                            <span>Ingat Saya</span>
+                        </label>
+                        <button type="button" onclick="switchAuthView('forgot')" class="font-semibold text-brand-600 dark:text-brand-400 hover:underline">Lupa Password?</button>
+                    </div>
+
+                    <button type="submit" id="btnLoginSubmit" class="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-semibold text-sm shadow-lg shadow-brand-500/25 transition-all active:scale-95 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-right-to-bracket"></i> Masuk ke Hello Trie
+                    </button>
+
+                    <!-- Info Akun Demo Default -->
+                    <div class="mt-4 p-3.5 rounded-xl bg-brand-50/80 dark:bg-brand-500/10 border border-brand-200/70 dark:border-brand-500/20 text-xs">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="font-bold text-brand-700 dark:text-brand-300 flex items-center gap-1.5">
+                                <i class="fa-solid fa-circle-info"></i> Akun Demo Default
+                            </span>
+                            <button type="button" onclick="fillDemoAccount()" class="px-2 py-0.5 rounded-md bg-brand-600 text-white text-[10px] font-semibold hover:bg-brand-700">Isi Otomatis</button>
+                        </div>
+                        <div class="grid grid-cols-3 gap-1 text-slate-600 dark:text-slate-300 font-mono text-[11px]">
+                            <div>User: <strong class="text-slate-900 dark:text-white">admin</strong></div>
+                            <div class="col-span-2">Pass: <strong class="text-slate-900 dark:text-white">Password123!</strong></div>
+                            <div class="col-span-3">PIN Keamanan: <strong class="text-slate-900 dark:text-white">123456</strong></div>
+                        </div>
+                    </div>
+                </form>
+
+                <!-- VIEW B: FORM REGISTER -->
+                <form id="viewRegister" onsubmit="handleRegister(event)" class="hidden space-y-3.5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Nama Lengkap</label>
+                        <input type="text" id="regName" required placeholder="Budi Santoso" class="w-full px-3.5 py-2.5 bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Username / Email</label>
+                            <input type="text" id="regUsername" required placeholder="budi123" class="w-full px-3.5 py-2.5 bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Role Akun</label>
+                            <select id="regRole" class="w-full px-3 py-2.5 bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                <option value="Owner">Owner</option>
+                                <option value="Member">Member</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Password</label>
+                        <div class="relative">
+                            <input type="password" id="regPassword" required oninput="updatePasswordStrength(this.value, 'regStrengthBar', 'regStrengthText')" placeholder="Min. 8 karakter" class="w-full pl-3.5 pr-10 py-2.5 bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <button type="button" onclick="togglePasswordVisibility('regPassword', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
+                                <i class="fa-regular fa-eye"></i>
+                            </button>
+                        </div>
+                        <!-- Password Strength Meter -->
+                        <div class="mt-2">
+                            <div class="h-1.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                                <div id="regStrengthBar" class="h-full w-0 bg-rose-500 transition-all duration-300"></div>
+                            </div>
+                            <p id="regStrengthText" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Wajib: 8+ karakter, huruf besar, angka & simbol.</p>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">PIN Keamanan (6 Digit Angka)</label>
+                        <input type="password" id="regPin" required maxlength="6" pattern="\d{6}" inputmode="numeric" placeholder="123456" class="w-full px-3.5 py-2.5 bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+
+                    <button type="submit" class="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-semibold text-sm shadow-lg shadow-brand-500/25 transition-all active:scale-95 mt-2">
+                        Daftar & Enkripsi Akun
+                    </button>
+                </form>
+
+                <!-- VIEW C: LUPA PASSWORD (RESET DENGAN PIN) -->
+                <form id="viewForgot" onsubmit="handleForgotPassword(event)" class="hidden space-y-4">
+                    <div class="text-center mb-2">
+                        <h3 class="font-bold text-lg">Reset Password</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Verifikasi identitas menggunakan Username & PIN 6-digit Anda.</p>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Username / Email</label>
+                        <input type="text" id="forgotUsername" required placeholder="admin" class="w-full px-3.5 py-2.5 bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">PIN Keamanan 6-Digit</label>
+                        <input type="password" id="forgotPin" required maxlength="6" pattern="\d{6}" inputmode="numeric" placeholder="••••••" class="w-full px-3.5 py-2.5 bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Password Baru</label>
+                        <input type="password" id="forgotNewPass" required placeholder="Min. 8 karakter kuat" class="w-full px-3.5 py-2.5 bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                    <button type="submit" class="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-semibold text-sm shadow-md">
+                        Ubah Password
+                    </button>
+                    <button type="button" onclick="switchAuthView('login')" class="w-full py-2 text-xs font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-200">
+                        ← Kembali ke Halaman Masuk
+                    </button>
+                </form>
+
+                <!-- VIEW D: VERIFIKASI 2FA (OTP / PIN) -->
+                <div id="view2FA" class="hidden space-y-5 text-center">
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto text-xl">
+                        <i class="fa-solid fa-shield-cat"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-lg">Verifikasi 2FA</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Masukkan 6 digit <strong>kode OTP simulasi</strong> atau <strong>PIN Keamanan</strong> Anda.</p>
+                    </div>
+
+                    <!-- Simulasi Kode OTP di Layar -->
+                    <div id="otpSimBox" class="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between">
+                        <span><i class="fa-solid fa-mobile-screen mr-1"></i> Authenticator OTP: <strong id="simulatedOtpCode" class="font-mono text-sm tracking-wider ml-1">------</strong></span>
+                        <button type="button" onclick="generateAndShowOTP()" class="underline font-semibold text-[11px]">Kirim Ulang</button>
+                    </div>
+
+                    <form onsubmit="handleVerify2FA(event)" class="space-y-4">
+                        <input type="text" id="twoFaInput" maxlength="6" pattern="\d{6}" inputmode="numeric" required placeholder="000000" class="w-full py-3 px-4 text-center text-2xl font-mono font-bold tracking-[0.5em] bg-white/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        <button type="submit" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold text-sm shadow-lg shadow-emerald-500/25">
+                            Verifikasi & Buka Dashboard
+                        </button>
+                    </form>
+
+                    <button type="button" onclick="cancel2FA()" class="text-xs font-semibold text-slate-500 hover:text-rose-500">
+                        Batalkan & Keluar
+                    </button>
+                </div>
+
+            </div>
+            <p class="text-center text-[11px] text-slate-400 mt-5 flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-lock"></i> Diamankan dengan Web Crypto API (SHA-256 + Random Salt)
+            </p>
+        </div>
+    </div>
+
+    <!-- ================= 2. LAYAR KUNCI CEPAT / AUTO-LOCK (PIN) ================= -->
+    <div id="lockScreen" class="hidden fixed inset-0 z-[100] bg-slate-900/80 backdrop-blur-xl flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-3xl shadow-2xl p-7 text-center fade-in">
+            <div class="w-16 h-16 rounded-2xl bg-brand-100 dark:bg-brand-500/20 text-brand-600 dark:text-brand-400 flex items-center justify-center mx-auto mb-4 text-2xl">
+                <i class="fa-solid fa-user-lock"></i>
+            </div>
+            <h3 class="font-bold text-xl">Sesi Terkunci</h3>
+            <p id="lockScreenUserLabel" class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-5">Masukkan PIN 6-digit untuk melanjutkan</p>
+            
+            <form onsubmit="handleUnlock(event)" class="space-y-4">
+                <input type="password" id="unlockPinInput" maxlength="6" pattern="\d{6}" inputmode="numeric" required placeholder="••••••" class="w-full py-3 px-4 text-center text-2xl font-mono font-bold tracking-[0.5em] bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500">
+                <button type="submit" class="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-semibold text-sm shadow-lg shadow-brand-500/25">
+                    Buka Kunci
+                </button>
+            </form>
+            <button onclick="logout()" class="mt-4 text-xs font-semibold text-rose-500 hover:underline">
+                Keluar (Logout) dari Akun
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= 3. APLIKASI UTAMA (DASHBOARD DOMPETKU) ================= -->
+    <div id="mainApp" class="hidden min-h-screen flex flex-col md:flex-row">
+
+        <!-- Sidebar Desktop -->
+        <aside class="hidden md:flex md:flex-col w-64 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 p-5 justify-between sticky top-0 h-screen">
+            <div>
+                <!-- Logo Brand -->
+                <div class="flex items-center gap-3 px-2 mb-6">
+                    <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-lg shadow-brand-500/30">
+                        <i class="fa-solid fa-wallet text-lg"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-xl tracking-tight leading-none">Hello <span class="text-brand-600 dark:text-brand-500">Trie</span></h1>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Terenkripsi
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Info User Aktif -->
+                <div class="mb-6 p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-700/70 flex items-center gap-3">
+                    <div id="sidebarAvatar" class="w-9 h-9 rounded-xl bg-brand-600 text-white font-bold text-sm flex items-center justify-center shrink-0">A</div>
+                    <div class="min-w-0">
+                        <p id="sidebarUserName" class="text-sm font-bold truncate">Admin</p>
+                        <span id="sidebarUserRole" class="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">Owner</span>
+                    </div>
+                </div>
+
+                <!-- Menu Navigasi Desktop -->
+                <nav class="space-y-1.5">
+                    <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400">
+                        <i class="fa-solid fa-chart-pie w-5 text-center"></i> Ringkasan
+                    </button>
+                    <button onclick="switchTab('transactions')" data-tab="transactions" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50">
+                        <i class="fa-solid fa-list-ul w-5 text-center"></i> Riwayat Transaksi
+                    </button>
+                    <button onclick="switchTab('budget')" data-tab="budget" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50">
+                        <i class="fa-solid fa-bullseye w-5 text-center"></i> Anggaran Bulanan
+                    </button>
+                    <button onclick="switchTab('security')" data-tab="security" class="nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50">
+                        <i class="fa-solid fa-shield-halved w-5 text-center"></i> Pusat Keamanan
+                    </button>
+                </nav>
+
+                <!-- Tombol Tambah Cepat Desktop -->
+                <button onclick="openTransactionModal()" class="mt-5 w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-medium text-sm shadow-lg shadow-brand-500/25 flex items-center justify-center gap-2 transition-all active:scale-95">
+                    <i class="fa-solid fa-plus"></i> Catat Transaksi
+                </button>
+            </div>
+
+            <!-- Pengaturan Bawah Sidebar -->
+            <div class="space-y-1.5 pt-4 border-t border-slate-200 dark:border-slate-700">
+                <button onclick="exportToCSV()" class="w-full flex items-center gap-3 px-4 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors">
+                    <i class="fa-solid fa-file-csv w-5 text-center text-emerald-600 dark:text-emerald-400"></i> Ekspor CSV
+                </button>
+                <button onclick="toggleDarkMode()" class="w-full flex items-center justify-between px-4 py-2 rounded-xl text-sm text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors">
+                    <span class="flex items-center gap-3">
+                        <i id="themeIconDesktop" class="fa-solid fa-moon w-5 text-center text-indigo-500"></i> Mode Gelap
+                    </span>
+                    <div class="w-9 h-5 bg-slate-200 dark:bg-brand-600 rounded-full relative transition-colors">
+                        <div class="w-3.5 h-3.5 bg-white rounded-full absolute top-0.5 left-0.5 dark:translate-x-4 transition-transform shadow-sm"></div>
+                    </div>
+                </button>
+                <div class="grid grid-cols-2 gap-1.5 pt-1">
+                    <button onclick="lockSession()" class="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-100 transition-colors" title="Kunci Layar Cepat">
+                        <i class="fa-solid fa-lock"></i> Kunci
+                    </button>
+                    <button onclick="logout()" class="flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-100 transition-colors" title="Keluar">
+                        <i class="fa-solid fa-right-from-bracket"></i> Keluar
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Konten Utama -->
+        <main class="flex-1 flex flex-col min-w-0 pb-24 md:pb-8">
+            <!-- Header Mobile -->
+            <header class="md:hidden sticky top-0 z-30 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-700 px-4 py-3 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-brand-600 text-white flex items-center justify-center shadow">
+                        <i class="fa-solid fa-wallet text-sm"></i>
+                    </div>
+                    <h1 class="font-bold text-lg tracking-tight">Hello <span class="text-brand-600 dark:text-brand-400">Trie</span></h1>
+                </div>
+                <div class="flex items-center gap-1">
+                    <button onclick="lockSession()" class="p-2 rounded-xl text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10" title="Kunci Cepat">
+                        <i class="fa-solid fa-lock"></i>
+                    </button>
+                    <button onclick="toggleDarkMode()" class="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700" title="Ganti Tema">
+                        <i id="themeIconMobile" class="fa-solid fa-moon"></i>
+                    </button>
+                    <button onclick="logout()" class="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10" title="Logout">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Area Kontainer -->
+            <div class="p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto space-y-6">
+                
+                <!-- Header Konten + Pemilih Bulan Global + Quick Lock Desktop -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h2 id="pageTitle" class="text-2xl font-bold tracking-tight">Ringkasan Keuangan</h2>
+                        <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">Pantau arus kas dan kelola anggaranmu dengan aman.</p>
+                    </div>
+                    <div class="flex items-center gap-2 self-start sm:self-auto">
+                        <div class="flex items-center gap-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 shadow-sm">
+                            <i class="fa-regular fa-calendar text-slate-400"></i>
+                            <input type="month" id="globalMonthFilter" onchange="onMonthChange()" class="bg-transparent text-sm font-medium focus:outline-none dark:text-slate-100 cursor-pointer">
+                        </div>
+                        <button onclick="lockSession()" class="hidden sm:flex items-center gap-2 px-3 py-2 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-amber-700 dark:text-amber-400 rounded-xl text-sm font-medium hover:bg-amber-100 transition-colors" title="Kunci Cepat">
+                            <i class="fa-solid fa-lock"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ================= TAB 1: DASHBOARD RINGKASAN ================= -->
+                <section id="tab-dashboard" class="space-y-6 fade-in">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+                        <div class="bg-gradient-to-br from-brand-600 to-indigo-700 text-white rounded-2xl p-6 shadow-lg shadow-brand-500/20 relative overflow-hidden">
+                            <div class="absolute -right-4 -top-4 w-28 h-28 bg-white/10 rounded-full blur-xl"></div>
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="text-brand-100 text-sm font-medium">Total Saldo Keseluruhan</span>
+                                <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center"><i class="fa-solid fa-wallet text-white"></i></div>
+                            </div>
+                            <h3 id="summaryBalance" class="text-2xl sm:text-3xl font-bold tracking-tight">Rp 0</h3>
+                            <p class="text-xs text-brand-100 mt-2 flex items-center gap-1.5"><i class="fa-solid fa-shield-halved"></i> Data terisolasi khusus akun ini</p>
+                        </div>
+                        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-sm">
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="text-slate-500 dark:text-slate-400 text-sm font-medium">Pemasukan (Bulan Ini)</span>
+                                <div class="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center"><i class="fa-solid fa-arrow-trend-up"></i></div>
+                            </div>
+                            <h3 id="summaryIncome" class="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">Rp 0</h3>
+                            <p id="incomeCountText" class="text-xs text-slate-500 dark:text-slate-400 mt-2">0 transaksi tercatat</p>
+                        </div>
+                        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-sm">
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="text-slate-500 dark:text-slate-400 text-sm font-medium">Pengeluaran (Bulan Ini)</span>
+                                <div class="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center"><i class="fa-solid fa-arrow-trend-down"></i></div>
+                            </div>
+                            <h3 id="summaryExpense" class="text-2xl sm:text-3xl font-bold tracking-tight text-rose-600 dark:text-rose-400">Rp 0</h3>
+                            <p id="expenseCountText" class="text-xs text-slate-500 dark:text-slate-400 mt-2">0 transaksi tercatat</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm flex flex-col">
+                            <h4 class="font-semibold text-base mb-1">Distribusi Pengeluaran</h4>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Berdasarkan kategori di bulan terpilih</p>
+                            <div class="relative flex-1 min-h-[260px] flex items-center justify-center">
+                                <canvas id="categoryChart"></canvas>
+                                <div id="categoryChartEmpty" class="hidden text-center text-slate-400 text-sm">
+                                    <i class="fa-solid fa-chart-pie text-3xl mb-2 opacity-40"></i>
+                                    <p>Belum ada pengeluaran di bulan ini</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm flex flex-col">
+                            <h4 class="font-semibold text-base mb-1">Perbandingan Arus Kas</h4>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Pemasukan vs Pengeluaran di bulan terpilih</p>
+                            <div class="relative flex-1 min-h-[260px]">
+                                <canvas id="comparisonChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                        <div class="lg:col-span-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm">
+                            <div class="flex items-center justify-between mb-4">
+                                <h4 class="font-semibold text-base">Transaksi Terbaru</h4>
+                                <button onclick="switchTab('transactions')" class="text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline">Lihat Semua</button>
+                            </div>
+                            <div id="recentTransactionsList" class="divide-y divide-slate-100 dark:divide-slate-700/60"></div>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center justify-between mb-3">
+                                    <h4 class="font-semibold text-base">Status Anggaran</h4>
+                                    <button onclick="switchTab('budget')" class="text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline">Atur</button>
+                                </div>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Memantau batas pengeluaran bulan ini.</p>
+                                <div class="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-3.5 overflow-hidden mb-2">
+                                    <div id="miniBudgetBar" class="h-full bg-brand-600 rounded-full transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                                <div class="flex justify-between text-xs font-medium mt-2">
+                                    <span id="miniBudgetUsed">Rp 0</span>
+                                    <span id="miniBudgetTotal" class="text-slate-500 dark:text-slate-400">dari Rp 0</span>
+                                </div>
+                            </div>
+                            <div id="miniBudgetAlert" class="mt-5 p-3 rounded-xl text-xs font-medium bg-slate-50 dark:bg-slate-700/50 text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                                <i class="fa-solid fa-shield-halved text-brand-500"></i>
+                                <span>Pengeluaran masih terkendali.</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ================= TAB 2: RIWAYAT TRANSAKSI ================= -->
+                <section id="tab-transactions" class="hidden space-y-5 fade-in">
+                    <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row gap-3">
+                        <div class="relative flex-1">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                            <input type="text" id="searchInput" oninput="renderTransactions()" placeholder="Cari catatan atau kategori..." class="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        </div>
+                        <div class="flex gap-2">
+                            <select id="typeFilter" onchange="renderTransactions()" class="flex-1 sm:w-40 px-3 py-2.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500 cursor-pointer">
+                                <option value="all">Semua Jenis</option>
+                                <option value="income">Pemasukan</option>
+                                <option value="expense">Pengeluaran</option>
+                            </select>
+                            <button onclick="openTransactionModal()" class="px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-medium flex items-center gap-2 transition-colors whitespace-nowrap">
+                                <i class="fa-solid fa-plus"></i> <span class="hidden sm:inline">Tambah</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider bg-slate-50/70 dark:bg-slate-800/50">
+                                        <th class="py-3.5 px-5">Kategori & Catatan</th>
+                                        <th class="py-3.5 px-5 hidden sm:table-cell">Tanggal</th>
+                                        <th class="py-3.5 px-5 text-right">Nominal</th>
+                                        <th class="py-3.5 px-5 text-center w-28">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fullTransactionsTable" class="divide-y divide-slate-100 dark:divide-slate-700/60 text-sm"></tbody>
+                            </table>
+                        </div>
+                        <div id="emptyTransactionsState" class="hidden py-12 text-center text-slate-400">
+                            <i class="fa-regular fa-folder-open text-4xl mb-3 opacity-40"></i>
+                            <p class="font-medium text-slate-600 dark:text-slate-300">Tidak ada transaksi ditemukan</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ================= TAB 3: ANGGARAN BULANAN ================= -->
+                <section id="tab-budget" class="hidden space-y-6 fade-in">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-sm">
+                            <div class="flex items-center gap-3 mb-4">
+                                <div class="w-10 h-10 rounded-xl bg-brand-100 dark:bg-brand-500/20 text-brand-600 dark:text-brand-400 flex items-center justify-center"><i class="fa-solid fa-sliders"></i></div>
+                                <div>
+                                    <h3 class="font-semibold text-base">Atur Batas Anggaran</h3>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400">Target maksimal pengeluaran per bulan</p>
+                                </div>
+                            </div>
+                            <form onsubmit="saveBudget(event)" class="space-y-4 mt-5">
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Batas Pengeluaran Bulanan (Rp)</label>
+                                    <div class="relative">
+                                        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 font-semibold text-slate-400 text-sm">Rp</span>
+                                        <input type="number" id="budgetInput" min="0" step="10000" required class="w-full pl-11 pr-4 py-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                    </div>
+                                </div>
+                                <button type="submit" class="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-medium text-sm shadow-md transition-all active:scale-95">Simpan Anggaran</button>
+                            </form>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+                            <div>
+                                <h3 class="font-semibold text-base mb-1">Progres Bulan Terpilih</h3>
+                                <p id="budgetMonthLabel" class="text-xs text-slate-500 dark:text-slate-400 mb-6">-</p>
+                                <div class="flex items-end justify-between mb-2">
+                                    <div>
+                                        <span class="text-xs text-slate-500 dark:text-slate-400">Terpakai</span>
+                                        <h4 id="budgetUsedText" class="text-2xl font-bold">Rp 0</h4>
+                                    </div>
+                                    <span id="budgetPercentageText" class="text-lg font-bold text-brand-600 dark:text-brand-400">0%</span>
+                                </div>
+                                <div class="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-4 overflow-hidden my-3">
+                                    <div id="budgetProgressBar" class="h-full bg-brand-600 rounded-full transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                                <div class="flex justify-between text-xs text-slate-500 dark:text-slate-400">
+                                    <span id="budgetRemainingWrapper">Sisa: <strong id="budgetRemainingText" class="text-slate-700 dark:text-slate-200">Rp 0</strong></span>
+                                    <span>Batas: <strong id="budgetLimitText" class="text-slate-700 dark:text-slate-200">Rp 0</strong></span>
+                                </div>
+                            </div>
+                            <div id="budgetFeedbackBanner" class="mt-6 p-3.5 rounded-xl text-xs font-medium flex items-start gap-2.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
+                                <i id="budgetFeedbackIcon" class="fa-solid fa-circle-check mt-0.5 text-sm"></i>
+                                <span id="budgetFeedbackText">Bagus! Pengeluaranmu masih aman.</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ================= TAB 4: PUSAT KEAMANAN (SECURITY CENTER) ================= -->
+                <section id="tab-security" class="hidden space-y-6 fade-in">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        
+                        <!-- Preferensi 2FA & Auto-Lock -->
+                        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-sm space-y-5">
+                            <h3 class="font-bold text-base flex items-center gap-2"><i class="fa-solid fa-user-shield text-brand-500"></i> Proteksi Sesi & 2FA</h3>
+                            
+                            <div class="flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-700/70">
+                                <div>
+                                    <p class="font-semibold text-sm">Two-Factor Authentication (2FA)</p>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400">Wajibkan kode OTP/PIN setiap kali login</p>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" id="toggle2FA" onchange="updateSecurityPrefs()" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-300 dark:bg-slate-600 rounded-full peer peer-checked:bg-emerald-500 after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                                </label>
+                            </div>
+
+                            <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-700/70 space-y-2">
+                                <label class="block font-semibold text-sm">Auto-Lock Layar (Inaktivitas)</label>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">Kunci layar otomatis ke PIN jika tidak ada aktivitas.</p>
+                                <select id="autoLockSelect" onchange="updateSecurityPrefs()" class="w-full mt-2 px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                    <option value="0">Nonaktif</option>
+                                    <option value="1">1 Menit</option>
+                                    <option value="5">5 Menit</option>
+                                    <option value="15">15 Menit</option>
+                                </select>
+                            </div>
+
+                            <div class="pt-2 flex flex-wrap gap-2">
+                                <button onclick="openResetModal()" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors">
+                                    <i class="fa-solid fa-trash-can mr-1"></i> Reset Transaksi Akun Ini
+                                </button>
+                                <button onclick="exportToCSV()" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors">
+                                    <i class="fa-solid fa-file-csv mr-1"></i> Ekspor CSV
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Form Ganti Password & PIN -->
+                        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-sm space-y-5">
+                            <h3 class="font-bold text-base flex items-center gap-2"><i class="fa-solid fa-key text-amber-500"></i> Kredensial & PIN</h3>
+                            
+                            <form onsubmit="handleChangePassword(event)" class="space-y-3">
+                                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Ganti Password</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <input type="password" id="secOldPass" required placeholder="Password Lama" class="px-3.5 py-2 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                    <input type="password" id="secNewPass" required placeholder="Password Baru" class="px-3.5 py-2 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                </div>
+                                <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold">Perbarui Password</button>
+                            </form>
+
+                            <hr class="border-slate-100 dark:border-slate-700">
+
+                            <form onsubmit="handleChangePin(event)" class="space-y-3">
+                                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Ganti PIN Keamanan (6 Digit)</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <input type="password" id="secOldPin" required maxlength="6" pattern="\d{6}" inputmode="numeric" placeholder="PIN Lama" class="px-3.5 py-2 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                    <input type="password" id="secNewPin" required maxlength="6" pattern="\d{6}" inputmode="numeric" placeholder="PIN Baru (6 Digit)" class="px-3.5 py-2 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-500">
+                                </div>
+                                <button type="submit" class="px-4 py-2 bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 text-white rounded-xl text-xs font-semibold">Perbarui PIN</button>
+                            </form>
+                        </div>
+
+                    </div>
+
+                    <!-- Log Aktivitas Login -->
+                    <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-sm overflow-hidden">
+                        <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+                            <div>
+                                <h3 class="font-bold text-base">Riwayat Aktivitas Login</h3>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">Audit log autentikasi & perangkat (15 terakhir)</p>
+                            </div>
+                            <span class="text-xs font-mono px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">SHA-256 Audit</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-sm">
+                                <thead>
+                                    <tr class="border-b border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase bg-slate-50/70 dark:bg-slate-800/50">
+                                        <th class="py-3 px-5">Waktu</th>
+                                        <th class="py-3 px-5">Status</th>
+                                        <th class="py-3 px-5">Keterangan</th>
+                                        <th class="py-3 px-5 hidden sm:table-cell">Perangkat / Browser</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="activityLogTable" class="divide-y divide-slate-100 dark:divide-slate-700/60"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+
+        <!-- Bottom Navigation Bar (Khusus Mobile) -->
+        <nav class="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 px-2 py-2 flex items-center justify-around shadow-lg">
+            <button onclick="switchTab('dashboard')" data-tab="dashboard" class="mobile-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-brand-600 dark:text-brand-400">
+                <i class="fa-solid fa-chart-pie text-base"></i><span class="text-[10px] font-medium">Ringkas</span>
+            </button>
+            <button onclick="switchTab('transactions')" data-tab="transactions" class="mobile-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 dark:text-slate-400">
+                <i class="fa-solid fa-list-ul text-base"></i><span class="text-[10px] font-medium">Riwayat</span>
+            </button>
+            <button onclick="openTransactionModal()" class="flex items-center justify-center w-12 h-12 -mt-7 bg-brand-600 text-white rounded-full shadow-lg shadow-brand-500/40 border-4 border-slate-50 dark:border-slate-900">
+                <i class="fa-solid fa-plus text-lg"></i>
+            </button>
+            <button onclick="switchTab('budget')" data-tab="budget" class="mobile-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 dark:text-slate-400">
+                <i class="fa-solid fa-bullseye text-base"></i><span class="text-[10px] font-medium">Anggaran</span>
+            </button>
+            <button onclick="switchTab('security')" data-tab="security" class="mobile-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 dark:text-slate-400">
+                <i class="fa-solid fa-shield-halved text-base"></i><span class="text-[10px] font-medium">Keamanan</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- ================= MODAL TAMBAH / EDIT TRANSAKSI ================= -->
+    <div id="transactionModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden fade-in">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-700">
+                <h3 id="modalTitle" class="font-bold text-lg">Catat Transaksi Baru</h3>
+                <button onclick="closeTransactionModal()" class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="transactionForm" onsubmit="handleTransactionSubmit(event)" class="p-6 space-y-4">
+                <input type="hidden" id="editId">
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Jenis Transaksi</label>
+                    <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-900/70 rounded-xl">
+                        <button type="button" id="btnTypeExpense" onclick="setFormType('expense')" class="py-2 rounded-lg text-sm font-semibold transition-all bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm"><i class="fa-solid fa-minus-circle mr-1"></i> Pengeluaran</button>
+                        <button type="button" id="btnTypeIncome" onclick="setFormType('income')" class="py-2 rounded-lg text-sm font-semibold transition-all text-slate-500 dark:text-slate-400"><i class="fa-solid fa-plus-circle mr-1"></i> Pemasukan</button>
+                    </div>
+                    <input type="hidden" id="txType" value="expense">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Nominal (Rupiah)</label>
+                    <div class="relative">
+                        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 font-semibold text-slate-400">Rp</span>
+                        <input type="number" id="txAmount" min="1" required placeholder="50000" class="w-full pl-11 pr-4 py-2.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Kategori</label>
+                        <select id="txCategory" required class="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Tanggal</label>
+                        <input type="date" id="txDate" required class="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">Catatan (Opsional)</label>
+                    <input type="text" id="txNote" placeholder="Contoh: Makan siang nasi padang" class="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+                <div class="flex gap-2.5 pt-2">
+                    <button type="button" onclick="closeTransactionModal()" class="flex-1 py-2.5 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700">Batal</button>
+                    <button type="submit" class="flex-1 py-2.5 rounded-xl text-sm font-medium bg-brand-600 hover:bg-brand-700 text-white shadow-md">Simpan Transaksi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= MODAL KONFIRMASI RESET DATA ================= -->
+    <div id="resetModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 w-full max-w-sm rounded-2xl shadow-2xl p-6 text-center fade-in">
+            <div class="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto mb-4 text-xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 class="font-bold text-lg mb-1">Reset Data Akun Ini?</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mb-6">Seluruh riwayat transaksi milik akun yang sedang aktif akan dihapus permanen.</p>
+            <div class="flex gap-2.5">
+                <button onclick="closeResetModal()" class="flex-1 py-2.5 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700">Batal</button>
+                <button onclick="confirmResetData()" class="flex-1 py-2.5 rounded-xl text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white shadow-md">Ya, Hapus</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notifikasi Toast -->
+    <div id="toast" class="fixed top-5 right-5 z-[110] hidden items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-medium shadow-2xl max-w-sm">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400 dark:text-emerald-600"></i>
+        <span id="toastMessage">Berhasil!</span>
+    </div>
+
+    <script>
+        // ================= KONSTANTA STORAGE =================
+      const API_URL = 'https://script.google.com/macros/s/AKfycbxMt8_Tr-bkwlaPoqXBA1PPwOF-nTNBXRfCF3IzG7a07sQ_qhcVIo6gauj9jD-KxhYF/exec';
+
+async function callApi(action, payload = {}) {
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action, payload })
+  });
+  return res.json();
+}
+
+// Contoh pemakaian:
+// const loginRes = await callApi('login', { username: 'admin', password: 'Password123!' });
+// const dashRes = await callApi('getDashboardData', { userId: loginRes.user.userId });
+// await callApi('addTransaction', { userId, type: 'expense', category: 'Makan', amount: 50000, date: '2026-12-26', note: 'Makan siang' });
+
+        const USERS_KEY = 'dompetku_users_secure_v2';
+        const SESSION_KEY = 'dompetku_session_v2';
+        const THEME_KEY = 'dompetku_theme_v1';
+        const RATE_LIMIT_KEY = 'dompetku_ratelimit_v2';
+
+        const CATEGORIES = [
+            { name: 'Gaji', icon: 'fa-briefcase', color: '#10b981' },
+            { name: 'Freelance', icon: 'fa-laptop-code', color: '#06b6d4' },
+            { name: 'Bonus', icon: 'fa-gift', color: '#8b5cf6' },
+            { name: 'Makanan & Minuman', icon: 'fa-utensils', color: '#f97316' },
+            { name: 'Transportasi', icon: 'fa-car', color: '#3b82f6' },
+            { name: 'Belanja', icon: 'fa-bag-shopping', color: '#ec4899' },
+            { name: 'Tagihan', icon: 'fa-file-invoice-dollar', color: '#ef4444' },
+            { name: 'Hiburan', icon: 'fa-film', color: '#a855f7' },
+            { name: 'Kesehatan', icon: 'fa-heart-pulse', color: '#14b8a6' },
+            { name: 'Tabungan', icon: 'fa-piggy-bank', color: '#6366f1' },
+            { name: 'Lainnya', icon: 'fa-ellipsis', color: '#64748b' }
+        ];
+
+        // ================= STATE GLOBAL =================
+        let users = [];
+        let currentUser = null;
+        let pending2FAUser = null;
+        let currentOTP = '';
+        let rememberMePending = false;
+        let transactions = [];
+        let monthlyBudget = 4000000;
+        let categoryChartInstance = null;
+        let comparisonChartInstance = null;
+        let autoLockTimer = null;
+        let lockoutInterval = null;
+
+        // ================= WEB CRYPTO API (SHA-256 + SALT) =================
+        function generateSalt() {
+            const arr = new Uint8Array(16);
+            crypto.getRandomValues(arr);
+            return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        async function hashSecret(secret, salt) {
+            const enc = new TextEncoder();
+            const data = enc.encode(`${salt}:${secret}`);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+            return Array.from(new Uint8Array(hashBuffer), b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        // ================= UTILITAS FORMAT & PERANGKAT =================
+        function getDeviceInfo() {
+            const ua = navigator.userAgent;
+            let browser = 'Browser';
+            if (ua.includes('Chrome')) browser = 'Chrome';
+            else if (ua.includes('Firefox')) browser = 'Firefox';
+            else if (ua.includes('Safari')) browser = 'Safari';
+            else if (ua.includes('Edg')) browser = 'Edge';
+            let os = ua.includes('Win') ? 'Windows' : ua.includes('Mac') ? 'macOS' : ua.includes('Android') ? 'Android' : ua.includes('iPhone') ? 'iOS' : 'Linux';
+            return `${browser} • ${os}`;
+        }
+
+        function formatRupiah(amount) {
+            return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
+        }
+
+        function formatDateIndo(dateStr) {
+            return new Date(dateStr + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+
+        function formatMonthIndo(monthStr) {
+            const [y, m] = monthStr.split('-');
+            return new Date(y, parseInt(m) - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+        }
+
+        function getCurrentMonthStr() {
+            const now = new Date();
+            return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        }
+
+        function getCategoryMeta(catName) {
+            return CATEGORIES.find(c => c.name === catName) || CATEGORIES[CATEGORIES.length - 1];
+        }
+
+        // ================= TOAST NOTIFICATION =================
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastMessage').textContent = message;
+            if (type === 'error') icon.className = 'fa-solid fa-circle-exclamation text-rose-400';
+            else if (type === 'warning') icon.className = 'fa-solid fa-shield-cat text-amber-400';
+            else icon.className = 'fa-solid fa-circle-check text-emerald-400';
+            toast.classList.remove('hidden');
+            toast.classList.add('flex');
+            setTimeout(() => { toast.classList.add('hidden'); toast.classList.remove('flex'); }, 3500);
+        }
+
+        // ================= DARK MODE =================
+        function initTheme() {
+            const saved = localStorage.getItem(THEME_KEY);
+            if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+            }
+            updateThemeIcons();
+        }
+
+        function toggleDarkMode() {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem(THEME_KEY, document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+            updateThemeIcons();
+            if (currentUser) renderCharts();
+        }
+
+        function updateThemeIcons() {
+            const isDark = document.documentElement.classList.contains('dark');
+            const cls = isDark ? 'fa-solid fa-sun text-amber-400' : 'fa-solid fa-moon text-indigo-500';
+            const d = document.getElementById('themeIconDesktop');
+            const m = document.getElementById('themeIconMobile');
+            const a = document.getElementById('themeIconAuth');
+            if (d) d.className = `${cls} w-5 text-center`;
+            if (m) m.className = cls;
+            if (a) a.className = cls;
+        }
+
+        // ================= PASSWORD STRENGTH & VISIBILITY =================
+        function togglePasswordVisibility(inputId, btn) {
+            const input = document.getElementById(inputId);
+            const icon = btn.querySelector('i');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.className = 'fa-regular fa-eye-slash';
+            } else {
+                input.type = 'password';
+                icon.className = 'fa-regular fa-eye';
+            }
+        }
+
+        function calculatePasswordScore(pwd) {
+            let score = 0;
+            if (pwd.length >= 8) score++;
+            if (/[A-Z]/.test(pwd)) score++;
+            if (/\d/.test(pwd)) score++;
+            if (/[^A-Za-z0-9]/.test(pwd)) score++;
+            return score;
+        }
+
+        function updatePasswordStrength(pwd, barId, textId) {
+            const score = calculatePasswordScore(pwd);
+            const bar = document.getElementById(barId);
+            const text = document.getElementById(textId);
+            const colors = ['bg-rose-500', 'bg-rose-500', 'bg-amber-500', 'bg-blue-500', 'bg-emerald-500'];
+            const labels = ['Sangat Lemah', 'Lemah', 'Cukup', 'Kuat', 'Sangat Kuat'];
+            bar.style.width = `${(score / 4) * 100}%`;
+            bar.className = `h-full transition-all duration-300 ${colors[score]}`;
+            text.textContent = pwd ? `Kekuatan: ${labels[score]} (Min. 8 karakter, huruf besar, angka & simbol)` : 'Wajib: 8+ karakter, huruf besar, angka & simbol.';
+        }
+
+        // ================= MANAJEMEN USER & DEMO SEED =================
+        function saveUsers() {
+            localStorage.setItem(USERS_KEY, JSON.stringify(users));
+        }
+
+        async function loadUsers() {
+            const raw = localStorage.getItem(USERS_KEY);
+            if (!raw) {
+                const salt = generateSalt();
+                const passHash = await hashSecret('Password123!', salt);
+                const pinHash = await hashSecret('123456', salt);
+                const demoUser = {
+                    id: 'user-demo-admin',
+                    name: 'Admin Hello Trie',
+                    username: 'admin',
+                    role: 'Owner',
+                    salt,
+                    passHash,
+                    pinHash,
+                    twoFaEnabled: true,
+                    autoLockMinutes: 5,
+                    logs: [
+                        { time: new Date().toLocaleString('id-ID'), status: 'Berhasil', note: 'Akun demo diinisialisasi', device: getDeviceInfo() }
+                    ]
+                };
+                users = [demoUser];
+                saveUsers();
+                seedDemoTransactions(demoUser.id);
+            } else {
+                users = JSON.parse(raw) || [];
+            }
+        }
+
+        function seedDemoTransactions(userId) {
+            const cm = getCurrentMonthStr();
+            const demoTx = [
+                { id: 'd-1', type: 'income', amount: 8500000, category: 'Gaji', date: `${cm}-01`, note: 'Gaji Bulanan' },
+                { id: 'd-2', type: 'income', amount: 1750000, category: 'Freelance', date: `${cm}-05`, note: 'Proyek Desain UI' },
+                { id: 'd-3', type: 'expense', amount: 1200000, category: 'Tagihan', date: `${cm}-02`, note: 'Listrik, Air & Internet' },
+                { id: 'd-4', type: 'expense', amount: 450000, category: 'Makanan & Minuman', date: `${cm}-06`, note: 'Belanja mingguan' },
+                { id: 'd-5', type: 'expense', amount: 250000, category: 'Transportasi', date: `${cm}-08`, note: 'Isi bensin & tol' },
+                { id: 'd-6', type: 'expense', amount: 1000000, category: 'Tabungan', date: `${cm}-12`, note: 'Dana darurat' }
+            ];
+            localStorage.setItem(`dompetku_tx_${userId}`, JSON.stringify(demoTx));
+            localStorage.setItem(`dompetku_budget_${userId}`, '4000000');
+        }
+
+        function addActivityLog(user, status, note) {
+            if (!user.logs) user.logs = [];
+            user.logs.unshift({
+                time: new Date().toLocaleString('id-ID'),
+                status,
+                note,
+                device: getDeviceInfo()
+            });
+            user.logs = user.logs.slice(0, 15);
+            saveUsers();
+        }
+
+        // ================= RATE LIMITING (BRUTE FORCE PROTECTION) =================
+        function getRateLimit() {
+            return JSON.parse(localStorage.getItem(RATE_LIMIT_KEY) || '{"fails":0,"lockUntil":0}');
+        }
+
+        function setRateLimit(data) {
+            localStorage.setItem(RATE_LIMIT_KEY, JSON.stringify(data));
+        }
+
+        function checkLockoutUI() {
+            const rl = getRateLimit();
+            const now = Date.now();
+            const banner = document.getElementById('lockoutBanner');
+            const btn = document.getElementById('btnLoginSubmit');
+            const timerSpan = document.getElementById('lockoutTimer');
+
+            if (lockoutInterval) clearInterval(lockoutInterval);
+
+            if (rl.lockUntil > now) {
+                banner.classList.remove('hidden');
+                btn.disabled = true;
+                btn.classList.add('opacity-50', 'cursor-not-allowed');
+                const tick = () => {
+                    const left = Math.ceil((rl.lockUntil - Date.now()) / 1000);
+                    if (left <= 0) {
+                        clearInterval(lockoutInterval);
+                        banner.classList.add('hidden');
+                        btn.disabled = false;
+                        btn.classList.remove('opacity-50', 'cursor-not-allowed');
+                        setRateLimit({ fails: 0, lockUntil: 0 });
+                    } else {
+                        timerSpan.textContent = left;
+                    }
+                };
+                tick();
+                lockoutInterval = setInterval(tick, 1000);
+                return true;
+            }
+            banner.classList.add('hidden');
+            btn.disabled = false;
+            btn.classList.remove('opacity-50', 'cursor-not-allowed');
+            return false;
+        }
+
+        // ================= NAVIGASI AUTH VIEW =================
+        function switchAuthView(view) {
+            ['viewLogin', 'viewRegister', 'viewForgot', 'view2FA'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById('authTabs').classList.toggle('hidden', view === 'forgot' || view === '2fa');
+
+            if (view === 'login') {
+                document.getElementById('viewLogin').classList.remove('hidden');
+                document.getElementById('tabBtnLogin').className = 'py-2 rounded-lg text-sm font-semibold transition-all bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-sm';
+                document.getElementById('tabBtnRegister').className = 'py-2 rounded-lg text-sm font-semibold transition-all text-slate-500 dark:text-slate-400';
+            } else if (view === 'register') {
+                document.getElementById('viewRegister').classList.remove('hidden');
+                document.getElementById('tabBtnRegister').className = 'py-2 rounded-lg text-sm font-semibold transition-all bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-400 shadow-sm';
+                document.getElementById('tabBtnLogin').className = 'py-2 rounded-lg text-sm font-semibold transition-all text-slate-500 dark:text-slate-400';
+            } else if (view === 'forgot') {
+                document.getElementById('viewForgot').classList.remove('hidden');
+            } else if (view === '2fa') {
+                document.getElementById('view2FA').classList.remove('hidden');
+            }
+        }
+
+        function fillDemoAccount() {
+            document.getElementById('loginUsername').value = 'admin';
+            document.getElementById('loginPassword').value = 'Password123!';
+        }
+
+        // ================= HANDLER LOGIN, REGISTER, 2FA, FORGOT =================
+        async function handleLogin(e) {
+            e.preventDefault();
+            if (checkLockoutUI()) return;
+
+            const username = document.getElementById('loginUsername').value.trim().toLowerCase();
+            const password = document.getElementById('loginPassword').value;
+            const remember = document.getElementById('rememberMe').checked;
+
+            const user = users.find(u => u.username.toLowerCase() === username);
+            if (!user) {
+                registerFailedAttempt(null, `Percobaan login user tidak dikenal: ${username}`);
+                showToast('Username atau password salah!', 'error');
+                return;
+            }
+
+            const inputHash = await hashSecret(password, user.salt);
+            if (inputHash !== user.passHash) {
+                registerFailedAttempt(user, 'Password salah saat login');
+                showToast('Username atau password salah!', 'error');
+                return;
+            }
+
+            // Reset rate limit jika kredensial benar
+            setRateLimit({ fails: 0, lockUntil: 0 });
+            rememberMePending = remember;
+
+            if (user.twoFaEnabled) {
+                pending2FAUser = user;
+                generateAndShowOTP();
+                document.getElementById('twoFaInput').value = '';
+                switchAuthView('2fa');
+            } else {
+                completeLogin(user, remember);
+            }
+        }
+
+        function registerFailedAttempt(user, reason) {
+            const rl = getRateLimit();
+            rl.fails = (rl.fails || 0) + 1;
+            if (rl.fails >= 3) {
+                rl.lockUntil = Date.now() + 30000; // Kunci 30 detik
+                if (user) addActivityLog(user, 'Terkunci', 'Akun terkunci 30 detik (3x gagal login)');
+                showToast('Gagal 3x! Akun terkunci selama 30 detik.', 'error');
+            } else {
+                if (user) addActivityLog(user, 'Gagal', `${reason} (Percobaan ${rl.fails}/3)`);
+            }
+            setRateLimit(rl);
+            checkLockoutUI();
+        }
+
+        function generateAndShowOTP() {
+            currentOTP = String(Math.floor(100000 + Math.random() * 900000));
+            document.getElementById('simulatedOtpCode').textContent = currentOTP;
+            showToast(`Kode OTP Anda: ${currentOTP}`, 'warning');
+        }
+
+        async function handleVerify2FA(e) {
+            e.preventDefault();
+            if (!pending2FAUser) return;
+            const input = document.getElementById('twoFaInput').value.trim();
+            const pinHash = await hashSecret(input, pending2FAUser.salt);
+
+            if (input === currentOTP || pinHash === pending2FAUser.pinHash) {
+                const user = pending2FAUser;
+                pending2FAUser = null;
+                completeLogin(user, rememberMePending);
+            } else {
+                addActivityLog(pending2FAUser, 'Gagal', 'Kode OTP / PIN 2FA salah');
+                showToast('Kode OTP atau PIN tidak valid!', 'error');
+            }
+        }
+
+        function cancel2FA() {
+            pending2FAUser = null;
+            switchAuthView('login');
+        }
+
+        async function handleRegister(e) {
+            e.preventDefault();
+            const name = document.getElementById('regName').value.trim();
+            const username = document.getElementById('regUsername').value.trim().toLowerCase();
+            const role = document.getElementById('regRole').value;
+            const password = document.getElementById('regPassword').value;
+            const pin = document.getElementById('regPin').value.trim();
+
+            if (users.some(u => u.username.toLowerCase() === username)) {
+                showToast('Username/Email sudah terdaftar!', 'error');
+                return;
+            }
+            if (calculatePasswordScore(password) < 4) {
+                showToast('Password belum memenuhi syarat (8+, Huruf Besar, Angka, Simbol)', 'error');
+                return;
+            }
+            if (!/^\d{6}$/.test(pin)) {
+                showToast('PIN harus tepat 6 digit angka!', 'error');
+                return;
+            }
+
+            const salt = generateSalt();
+            const passHash = await hashSecret(password, salt);
+            const pinHash = await hashSecret(pin, salt);
+
+            const newUser = {
+                id: 'user-' + Date.now(),
+                name, username, role, salt, passHash, pinHash,
+                twoFaEnabled: true,
+                autoLockMinutes: 5,
+                logs: [{ time: new Date().toLocaleString('id-ID'), status: 'Berhasil', note: 'Registrasi akun baru', device: getDeviceInfo() }]
+            };
+            users.push(newUser);
+            saveUsers();
+            showToast('Akun berhasil dibuat & dienkripsi! Silakan login.');
+            switchAuthView('login');
+            document.getElementById('loginUsername').value = username;
+        }
+
+        async function handleForgotPassword(e) {
+            e.preventDefault();
+            const username = document.getElementById('forgotUsername').value.trim().toLowerCase();
+            const pin = document.getElementById('forgotPin').value.trim();
+            const newPass = document.getElementById('forgotNewPass').value;
+
+            const user = users.find(u => u.username.toLowerCase() === username);
+            if (!user) {
+                showToast('Username tidak ditemukan!', 'error');
+                return;
+            }
+            if (calculatePasswordScore(newPass) < 4) {
+                showToast('Password baru harus kuat (8+, besar, angka, simbol)', 'error');
+                return;
+            }
+            const pinHash = await hashSecret(pin, user.salt);
+            if (pinHash !== user.pinHash) {
+                addActivityLog(user, 'Gagal', 'Gagal reset password (PIN salah)');
+                showToast('PIN keamanan tidak cocok!', 'error');
+                return;
+            }
+
+            user.passHash = await hashSecret(newPass, user.salt);
+            addActivityLog(user, 'Berhasil', 'Password direset via verifikasi PIN');
+            showToast('Password berhasil diubah! Silakan login.');
+            switchAuthView('login');
+        }
+
+        // ================= MANAJEMEN SESI, AUTO-LOCK & LOGOUT =================
+        function completeLogin(user, remember) {
+            currentUser = user;
+            addActivityLog(user, 'Berhasil', 'Login berhasil ke dashboard');
+
+            const sessionData = JSON.stringify({ userId: user.id });
+            if (remember) localStorage.setItem(SESSION_KEY, sessionData);
+            else sessionStorage.setItem(SESSION_KEY, sessionData);
+
+            enterDashboard();
+        }
+
+        function enterDashboard() {
+            document.getElementById('authScreen').classList.add('hidden');
+            document.getElementById('lockScreen').classList.add('hidden');
+            document.getElementById('mainApp').classList.remove('hidden');
+
+            document.getElementById('sidebarAvatar').textContent = currentUser.name.charAt(0).toUpperCase();
+            document.getElementById('sidebarUserName').textContent = currentUser.name;
+            document.getElementById('sidebarUserRole').textContent = currentUser.role;
+            document.getElementById('lockScreenUserLabel').textContent = `${currentUser.name} • Masukkan PIN 6-digit`;
+
+            loadUserFinanceData();
+            loadSecurityUI();
+            refreshUI();
+            resetAutoLockTimer();
+        }
+
+        function lockSession() {
+            if (!currentUser) return;
+            document.getElementById('unlockPinInput').value = '';
+            document.getElementById('lockScreen').classList.remove('hidden');
+            clearTimeout(autoLockTimer);
+        }
+
+        async function handleUnlock(e) {
+            e.preventDefault();
+            const pin = document.getElementById('unlockPinInput').value.trim();
+            const pinHash = await hashSecret(pin, currentUser.salt);
+            if (pinHash === currentUser.pinHash) {
+                document.getElementById('lockScreen').classList.add('hidden');
+                showToast('Kunci berhasil dibuka.');
+                resetAutoLockTimer();
+            } else {
+                addActivityLog(currentUser, 'Gagal', 'Gagal membuka kunci layar (PIN salah)');
+                showToast('PIN salah!', 'error');
+            }
+        }
+
+        function resetAutoLockTimer() {
+            clearTimeout(autoLockTimer);
+            if (!currentUser || !currentUser.autoLockMinutes || currentUser.autoLockMinutes <= 0) return;
+            if (!document.getElementById('lockScreen').classList.contains('hidden')) return;
+            autoLockTimer = setTimeout(() => {
+                lockSession();
+                showToast('Sesi dikunci otomatis karena tidak ada aktivitas.', 'warning');
+            }, currentUser.autoLockMinutes * 60 * 1000);
+        }
+
+        ['mousemove', 'keydown', 'click', 'touchstart'].forEach(evt => {
+            document.addEventListener(evt, () => {
+                if (currentUser && document.getElementById('lockScreen').classList.contains('hidden')) {
+                    resetAutoLockTimer();
+                }
+            }, { passive: true });
+        });
+
+        function logout() {
+            clearTimeout(autoLockTimer);
+            currentUser = null;
+            localStorage.removeItem(SESSION_KEY);
+            sessionStorage.removeItem(SESSION_KEY);
+            document.getElementById('mainApp').classList.add('hidden');
+            document.getElementById('lockScreen').classList.add('hidden');
+            document.getElementById('authScreen').classList.remove('hidden');
+            switchAuthView('login');
+            showToast('Anda telah keluar dengan aman.');
+        }
+
+        // ================= SECURITY CENTER =================
+        function loadSecurityUI() {
+            document.getElementById('toggle2FA').checked = !!currentUser.twoFaEnabled;
+            document.getElementById('autoLockSelect').value = String(currentUser.autoLockMinutes || 0);
+            renderActivityLogs();
+        }
+
+        function updateSecurityPrefs() {
+            currentUser.twoFaEnabled = document.getElementById('toggle2FA').checked;
+            currentUser.autoLockMinutes = Number(document.getElementById('autoLockSelect').value);
+            saveUsers();
+            resetAutoLockTimer();
+            showToast('Pengaturan keamanan disimpan.');
+        }
+
+        async function handleChangePassword(e) {
+            e.preventDefault();
+            const oldP = document.getElementById('secOldPass').value;
+            const newP = document.getElementById('secNewPass').value;
+            const oldHash = await hashSecret(oldP, currentUser.salt);
+            if (oldHash !== currentUser.passHash) {
+                showToast('Password lama salah!', 'error');
+                return;
+            }
+            if (calculatePasswordScore(newP) < 4) {
+                showToast('Password baru belum memenuhi syarat keamanan.', 'error');
+                return;
+            }
+            currentUser.passHash = await hashSecret(newP, currentUser.salt);
+            addActivityLog(currentUser, 'Berhasil', 'Password akun diperbarui');
+            e.target.reset();
+            renderActivityLogs();
+            showToast('Password berhasil diperbarui!');
+        }
+
+        async function handleChangePin(e) {
+            e.preventDefault();
+            const oldPin = document.getElementById('secOldPin').value.trim();
+            const newPin = document.getElementById('secNewPin').value.trim();
+            const oldHash = await hashSecret(oldPin, currentUser.salt);
+            if (oldHash !== currentUser.pinHash) {
+                showToast('PIN lama salah!', 'error');
+                return;
+            }
+            if (!/^\d{6}$/.test(newPin)) {
+                showToast('PIN baru harus 6 digit angka!', 'error');
+                return;
+            }
+            currentUser.pinHash = await hashSecret(newPin, currentUser.salt);
+            addActivityLog(currentUser, 'Berhasil', 'PIN keamanan diperbarui');
+            e.target.reset();
+            renderActivityLogs();
+            showToast('PIN berhasil diperbarui!');
+        }
+
+        function renderActivityLogs() {
+            const tbody = document.getElementById('activityLogTable');
+            const logs = currentUser.logs || [];
+            tbody.innerHTML = logs.map(log => {
+                let badge = 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400';
+                if (log.status === 'Gagal') badge = 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400';
+                if (log.status === 'Terkunci') badge = 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-400';
+                return `
+                    <tr>
+                        <td class="py-3 px-5 whitespace-nowrap text-xs font-mono text-slate-500 dark:text-slate-400">${log.time}</td>
+                        <td class="py-3 px-5"><span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ${badge}">${log.status}</span></td>
+                        <td class="py-3 px-5 text-xs">${log.note}</td>
+                        <td class="py-3 px-5 text-xs text-slate-500 hidden sm:table-cell">${log.device}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ================= ISOLASI DATA KEUANGAN PER USER =================
+        function loadUserFinanceData() {
+            const savedTx = localStorage.getItem(`dompetku_tx_${currentUser.id}`);
+            transactions = savedTx ? JSON.parse(savedTx) : [];
+            const savedBudget = localStorage.getItem(`dompetku_budget_${currentUser.id}`);
+            monthlyBudget = savedBudget !== null ? Number(savedBudget) : 3000000;
+        }
+
+        function saveData() {
+            if (!currentUser) return;
+            localStorage.setItem(`dompetku_tx_${currentUser.id}`, JSON.stringify(transactions));
+        }
+
+        // ================= NAVIGASI TAB DASHBOARD =================
+        function switchTab(tabName) {
+            ['dashboard', 'transactions', 'budget', 'security'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+            });
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+            const titles = {
+                dashboard: 'Ringkasan Keuangan',
+                transactions: 'Riwayat Transaksi',
+                budget: 'Anggaran Bulanan',
+                security: 'Pusat Keamanan'
+            };
+            document.getElementById('pageTitle').textContent = titles[tabName];
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.className = btn.dataset.tab === tabName
+                    ? 'nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400'
+                    : 'nav-btn w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/50';
+            });
+
+            document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+                btn.className = btn.dataset.tab === tabName
+                    ? 'mobile-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-brand-600 dark:text-brand-400'
+                    : 'mobile-nav-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 dark:text-slate-400';
+            });
+
+            if (tabName === 'dashboard') renderCharts();
+            if (tabName === 'security') renderActivityLogs();
+        }
+
+        // ================= TRANSAKSI, GRAFIK, ANGGARAN & CSV =================
+        function populateCategories() {
+            document.getElementById('txCategory').innerHTML = CATEGORIES.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+        }
+
+        function setFormType(type) {
+            document.getElementById('txType').value = type;
+            const btnExp = document.getElementById('btnTypeExpense');
+            const btnInc = document.getElementById('btnTypeIncome');
+            if (type === 'expense') {
+                btnExp.className = 'py-2 rounded-lg text-sm font-semibold transition-all bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm';
+                btnInc.className = 'py-2 rounded-lg text-sm font-semibold transition-all text-slate-500 dark:text-slate-400';
+            } else {
+                btnInc.className = 'py-2 rounded-lg text-sm font-semibold transition-all bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm';
+                btnExp.className = 'py-2 rounded-lg text-sm font-semibold transition-all text-slate-500 dark:text-slate-400';
+            }
+        }
+
+        function openTransactionModal(editId = null) {
+            document.getElementById('transactionForm').reset();
+            if (editId) {
+                const tx = transactions.find(t => t.id === editId);
+                if (!tx) return;
+                document.getElementById('modalTitle').textContent = 'Edit Transaksi';
+                document.getElementById('editId').value = tx.id;
+                setFormType(tx.type);
+                document.getElementById('txAmount').value = tx.amount;
+                document.getElementById('txCategory').value = tx.category;
+                document.getElementById('txDate').value = tx.date;
+                document.getElementById('txNote').value = tx.note || '';
+            } else {
+                document.getElementById('modalTitle').textContent = 'Catat Transaksi Baru';
+                document.getElementById('editId').value = '';
+                setFormType('expense');
+                document.getElementById('txDate').value = new Date().toISOString().split('T')[0];
+            }
+            document.getElementById('transactionModal').classList.remove('hidden');
+        }
+
+        function closeTransactionModal() { document.getElementById('transactionModal').classList.add('hidden'); }
+
+        function handleTransactionSubmit(e) {
+            e.preventDefault();
+            const editId = document.getElementById('editId').value;
+            const type = document.getElementById('txType').value;
+            const amount = Number(document.getElementById('txAmount').value);
+            const category = document.getElementById('txCategory').value;
+            const date = document.getElementById('txDate').value;
+            const note = document.getElementById('txNote').value.trim();
+
+            if (editId) {
+                const idx = transactions.findIndex(t => t.id === editId);
+                if (idx !== -1) transactions[idx] = { ...transactions[idx], type, amount, category, date, note };
+                showToast('Transaksi berhasil diperbarui!');
+            } else {
+                transactions.unshift({ id: 'tx-' + Date.now(), type, amount, category, date, note });
+                showToast('Transaksi berhasil ditambahkan!');
+            }
+            saveData();
+            closeTransactionModal();
+            refreshUI();
+        }
+
+        function deleteTransaction(id) {
+            transactions = transactions.filter(t => t.id !== id);
+            saveData();
+            showToast('Transaksi telah dihapus.');
+            refreshUI();
+        }
+
+        function openResetModal() { document.getElementById('resetModal').classList.remove('hidden'); }
+        function closeResetModal() { document.getElementById('resetModal').classList.add('hidden'); }
+        function confirmResetData() {
+            transactions = [];
+            saveData();
+            closeResetModal();
+            showToast('Data transaksi akun ini telah direset.');
+            refreshUI();
+        }
+
+        function getSelectedMonth() { return document.getElementById('globalMonthFilter').value || getCurrentMonthStr(); }
+        function getMonthTransactions() { return transactions.filter(t => t.date.startsWith(getSelectedMonth())); }
+        function onMonthChange() { refreshUI(); }
+
+        function renderSummary() {
+            const incAll = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+            const expAll = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+            document.getElementById('summaryBalance').textContent = formatRupiah(incAll - expAll);
+
+            const mTx = getMonthTransactions();
+            const incs = mTx.filter(t => t.type === 'income');
+            const exps = mTx.filter(t => t.type === 'expense');
+
+            document.getElementById('summaryIncome').textContent = formatRupiah(incs.reduce((s, t) => s + t.amount, 0));
+            document.getElementById('incomeCountText').textContent = `${incs.length} transaksi tercatat`;
+            document.getElementById('summaryExpense').textContent = formatRupiah(exps.reduce((s, t) => s + t.amount, 0));
+            document.getElementById('expenseCountText').textContent = `${exps.length} transaksi tercatat`;
+
+            const recent = document.getElementById('recentTransactionsList');
+            const sorted = [...mTx].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+            recent.innerHTML = sorted.length === 0
+                ? `<div class="py-8 text-center text-sm text-slate-400">Belum ada transaksi di bulan ini.</div>`
+                : sorted.map(tx => {
+                    const m = getCategoryMeta(tx.category);
+                    const isInc = tx.type === 'income';
+                    return `<div class="py-3 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style="background-color:${m.color}20;color:${m.color}"><i class="fa-solid ${m.icon}"></i></div>
+                            <div class="min-w-0"><p class="font-medium text-sm truncate">${tx.note || tx.category}</p><p class="text-xs text-slate-500">${tx.category} • ${formatDateIndo(tx.date)}</p></div>
+                        </div>
+                        <span class="font-semibold text-sm shrink-0 ${isInc ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${isInc ? '+' : '-'} ${formatRupiah(tx.amount)}</span>
+                    </div>`;
+                }).join('');
+        }
+
+        function renderCharts() {
+            const isDark = document.documentElement.classList.contains('dark');
+            const textColor = isDark ? '#94a3b8' : '#475569';
+            const gridColor = isDark ? '#334155' : '#e2e8f0';
+            const mTx = getMonthTransactions();
+            const exps = mTx.filter(t => t.type === 'expense');
+            const sumInc = mTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+            const sumExp = exps.reduce((s, t) => s + t.amount, 0);
+
+            const catTotals = {};
+            exps.forEach(t => { catTotals[t.category] = (catTotals[t.category] || 0) + t.amount; });
+            const labels = Object.keys(catTotals);
+
+            const catCanvas = document.getElementById('categoryChart');
+            const catEmpty = document.getElementById('categoryChartEmpty');
+            if (categoryChartInstance) categoryChartInstance.destroy();
+            if (labels.length === 0) {
+                catCanvas.classList.add('hidden');
+                catEmpty.classList.remove('hidden');
+            } else {
+                catCanvas.classList.remove('hidden');
+                catEmpty.classList.add('hidden');
+                categoryChartInstance = new Chart(catCanvas, {
+                    type: 'doughnut',
+                    data: { labels, datasets: [{ data: Object.values(catTotals), backgroundColor: labels.map(l => getCategoryMeta(l).color), borderColor: isDark ? '#1e293b' : '#ffffff', borderWidth: 2 }] },
+                    options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'bottom', labels: { color: textColor, usePointStyle: true } }, tooltip: { callbacks: { label: c => ` ${c.label}: ${formatRupiah(c.raw)}` } } } }
+                });
+            }
+
+            const compCanvas = document.getElementById('comparisonChart');
+            if (comparisonChartInstance) comparisonChartInstance.destroy();
+            comparisonChartInstance = new Chart(compCanvas, {
+                type: 'bar',
+                data: { labels: ['Pemasukan', 'Pengeluaran'], datasets: [{ data: [sumInc, sumExp], backgroundColor: ['#10b981', '#f43f5e'], borderRadius: 10, barPercentage: 0.5 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ` ${formatRupiah(c.raw)}` } } }, scales: { x: { grid: { display: false }, ticks: { color: textColor } }, y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: textColor, callback: v => v >= 1e6 ? `Rp ${(v/1e6).toFixed(1)}jt` : `Rp ${v}` } } } }
+            });
+        }
+
+        function renderTransactions() {
+            const search = document.getElementById('searchInput').value.toLowerCase();
+            const typeFilter = document.getElementById('typeFilter').value;
+            let filtered = getMonthTransactions().filter(t => (typeFilter === 'all' || t.type === typeFilter) && ((t.note || '').toLowerCase().includes(search) || t.category.toLowerCase().includes(search)));
+            filtered.sort((a, b) => b.date.localeCompare(a.date));
+
+            const tbody = document.getElementById('fullTransactionsTable');
+            const empty = document.getElementById('emptyTransactionsState');
+            if (filtered.length === 0) { tbody.innerHTML = ''; empty.classList.remove('hidden'); return; }
+            empty.classList.add('hidden');
+            tbody.innerHTML = filtered.map(tx => {
+                const m = getCategoryMeta(tx.category);
+                const isInc = tx.type === 'income';
+                return `<tr class="hover:bg-slate-50/80 dark:hover:bg-slate-700/30">
+                    <td class="py-3.5 px-5"><div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background-color:${m.color}20;color:${m.color}"><i class="fa-solid ${m.icon} text-sm"></i></div><div><p class="font-medium">${tx.note || tx.category}</p><p class="text-xs text-slate-500">${tx.category} <span class="sm:hidden">• ${formatDateIndo(tx.date)}</span></p></div></div></td>
+                    <td class="py-3.5 px-5 text-slate-500 hidden sm:table-cell">${formatDateIndo(tx.date)}</td>
+                    <td class="py-3.5 px-5 text-right font-semibold ${isInc ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${isInc ? '+' : '-'} ${formatRupiah(tx.amount)}</td>
+                    <td class="py-3.5 px-5 text-center"><button onclick="openTransactionModal('${tx.id}')" class="p-2 text-slate-400 hover:text-brand-600"><i class="fa-solid fa-pen-to-square"></i></button><button onclick="deleteTransaction('${tx.id}')" class="p-2 text-slate-400 hover:text-rose-600"><i class="fa-solid fa-trash-can"></i></button></td>
+                </tr>`;
+            }).join('');
+        }
+
+        function saveBudget(e) {
+            e.preventDefault();
+            monthlyBudget = Number(document.getElementById('budgetInput').value) || 0;
+            localStorage.setItem(`dompetku_budget_${currentUser.id}`, String(monthlyBudget));
+            showToast('Batas anggaran berhasil disimpan!');
+            renderBudget();
+        }
+
+        function renderBudget() {
+            document.getElementById('budgetMonthLabel').textContent = `Periode: ${formatMonthIndo(getSelectedMonth())}`;
+            document.getElementById('budgetInput').value = monthlyBudget;
+
+            const used = getMonthTransactions().filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+            const diff = used - monthlyBudget;
+            const rem = monthlyBudget - used;
+            const exactPct = monthlyBudget > 0 ? (used / monthlyBudget) * 100 : (used > 0 ? 100 : 0);
+            const actualPct = Math.round(exactPct);
+            const pct = Math.min(actualPct, 100);
+
+            const miniBar = document.getElementById('miniBudgetBar');
+            const miniAlert = document.getElementById('miniBudgetAlert');
+            const progressBar = document.getElementById('budgetProgressBar');
+            const pctText = document.getElementById('budgetPercentageText');
+            const remWrapper = document.getElementById('budgetRemainingWrapper');
+            const banner = document.getElementById('budgetFeedbackBanner');
+            const bannerIcon = document.getElementById('budgetFeedbackIcon');
+            const bannerText = document.getElementById('budgetFeedbackText');
+
+            let barColor = 'bg-brand-600';
+            let pctColorClass = 'text-brand-600 dark:text-brand-400';
+
+            if (exactPct >= 100 || used > monthlyBudget) {
+                // Status Merah: Melebihi atau mencapai 100% batas anggaran
+                barColor = 'bg-rose-600';
+                pctColorClass = 'text-rose-600 dark:text-rose-400';
+
+                if (used > monthlyBudget) {
+                    remWrapper.innerHTML = `Melebihi: <strong id="budgetRemainingText" class="text-rose-600 dark:text-rose-400">${formatRupiah(diff)}</strong>`;
+                    bannerText.textContent = `Peringatan! Pengeluaranmu sudah melebihi batas anggaran sebesar ${formatRupiah(diff)}.`;
+                    if (miniAlert) {
+                        miniAlert.className = 'mt-5 p-3 rounded-xl text-xs font-medium bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 flex items-center gap-2';
+                        miniAlert.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-rose-500"></i><span>Melebihi anggaran sebesar ${formatRupiah(diff)}!</span>`;
+                    }
+                } else {
+                    remWrapper.innerHTML = `Sisa: <strong id="budgetRemainingText" class="text-slate-700 dark:text-slate-200">Rp 0</strong>`;
+                    bannerText.textContent = 'Batas anggaran bulan ini sudah tercapai penuh (100%).';
+                    if (miniAlert) {
+                        miniAlert.className = 'mt-5 p-3 rounded-xl text-xs font-medium bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 flex items-center gap-2';
+                        miniAlert.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-rose-500"></i><span>Batas anggaran sudah tercapai 100%.</span>`;
+                    }
+                }
+
+                banner.className = 'mt-6 p-3.5 rounded-xl text-xs font-medium flex items-start gap-2.5 bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400';
+                bannerIcon.className = 'fa-solid fa-triangle-exclamation mt-0.5 text-sm';
+
+            } else if (exactPct >= 80 && exactPct < 100) {
+                // Status Kuning/Oranye: Mendekati batas anggaran (80% - 99%)
+                barColor = 'bg-amber-500';
+                pctColorClass = 'text-amber-600 dark:text-amber-400';
+
+                remWrapper.innerHTML = `Sisa: <strong id="budgetRemainingText" class="text-slate-700 dark:text-slate-200">${formatRupiah(Math.max(0, rem))}</strong>`;
+                banner.className = 'mt-6 p-3.5 rounded-xl text-xs font-medium flex items-start gap-2.5 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400';
+                bannerIcon.className = 'fa-solid fa-circle-exclamation mt-0.5 text-sm';
+                bannerText.textContent = 'Hati-hati! Pengeluaranmu sudah mendekati batas anggaran.';
+
+                if (miniAlert) {
+                    miniAlert.className = 'mt-5 p-3 rounded-xl text-xs font-medium bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 flex items-center gap-2';
+                    miniAlert.innerHTML = `<i class="fa-solid fa-circle-exclamation text-amber-500"></i><span>Mendekati batas anggaran bulan ini.</span>`;
+                }
+
+            } else {
+                // Status Hijau: Aman (< 80%)
+                barColor = 'bg-emerald-500';
+                pctColorClass = 'text-emerald-600 dark:text-emerald-400';
+
+                remWrapper.innerHTML = `Sisa: <strong id="budgetRemainingText" class="text-slate-700 dark:text-slate-200">${formatRupiah(Math.max(0, rem))}</strong>`;
+                banner.className = 'mt-6 p-3.5 rounded-xl text-xs font-medium flex items-start gap-2.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400';
+                bannerIcon.className = 'fa-solid fa-circle-check mt-0.5 text-sm';
+                bannerText.textContent = 'Bagus! Pengeluaranmu masih aman.';
+
+                if (miniAlert) {
+                    miniAlert.className = 'mt-5 p-3 rounded-xl text-xs font-medium bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center gap-2';
+                    miniAlert.innerHTML = `<i class="fa-solid fa-shield-halved text-emerald-500"></i><span>Pengeluaran masih terkendali.</span>`;
+                }
+            }
+
+            miniBar.style.width = `${pct}%`;
+            miniBar.className = `h-full rounded-full transition-all duration-500 ${barColor}`;
+            document.getElementById('miniBudgetUsed').textContent = formatRupiah(used);
+            document.getElementById('miniBudgetTotal').textContent = `dari ${formatRupiah(monthlyBudget)}`;
+
+            document.getElementById('budgetUsedText').textContent = formatRupiah(used);
+            pctText.textContent = `${actualPct}%`;
+            pctText.className = `text-lg font-bold ${pctColorClass}`;
+            progressBar.style.width = `${pct}%`;
+            progressBar.className = `h-full rounded-full transition-all duration-500 ${barColor}`;
+            document.getElementById('budgetLimitText').textContent = formatRupiah(monthlyBudget);
+        }
+
+        function exportToCSV() {
+            if (transactions.length === 0) { showToast('Tidak ada data untuk diekspor.', 'error'); return; }
+            const headers = ['Tanggal', 'Jenis', 'Kategori', 'Nominal (Rp)', 'Catatan'];
+            const rows = transactions.map(tx => [tx.date, tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran', `"${tx.category}"`, tx.amount, `"${(tx.note || '').replace(/"/g, '""')}"`]);
+            const link = document.createElement('a');
+            link.href = encodeURI('data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n'));
+            link.download = `hello-trie-transaksi-${currentUser.username}-${getCurrentMonthStr()}.csv`;
+            link.click();
+            showToast('Laporan CSV berhasil diunduh!');
+        }
+
+        function refreshUI() {
+            renderSummary();
+            renderTransactions();
+            renderBudget();
+            renderCharts();
+        }
+
+        // ================= STARTUP =================
+        window.onload = async function() {
+            initTheme();
+            populateCategories();
+            document.getElementById('globalMonthFilter').value = getCurrentMonthStr();
+            await loadUsers();
+            checkLockoutUI();
+
+            // Cek sesi aktif (Remember Me / Session Storage)
+            const sessionRaw = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
+            if (sessionRaw) {
+                const { userId } = JSON.parse(sessionRaw);
+                const user = users.find(u => u.id === userId);
+                if (user) {
+                    currentUser = user;
+                    enterDashboard();
+                    return;
+                }
+            }
+            document.getElementById('authScreen').classList.remove('hidden');
+        };
+    </script>
+</body>
+</html>
